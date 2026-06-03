@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neural Navier-Stokes Stenosed Vein</title>
+    <style>
+        :root {
+            --bg: #101412;
+            --panel: #18201d;
+            --panel-2: #202a26;
+            --line: #35423d;
+            --text: #eef6f2;
+            --accent: #2dd4bf;
+            --pressure: #ff4d6d;
+            --velocity: #00d5ff;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            min-height: 100vh;
+            background: var(--bg);
+            color: var(--text);
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            display: grid;
+            grid-template-columns: 310px minmax(0, 1fr);
+        }
+        aside {
+            min-height: 100vh;
+            border-right: 1px solid var(--line);
+            background: var(--panel);
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 22px;
+            position: sticky;
+            top: 0;
+            overflow-y: auto;
+        }
+        main { min-width: 0; padding: 28px; display: flex; flex-direction: column; gap: 18px; }
+        h1 { font-size: 28px; line-height: 1.15; letter-spacing: 0; }
+        h2 { font-size: 17px; letter-spacing: 0; margin-bottom: 8px; }
+        p { color: #aebeb7; line-height: 1.5; font-size: 14px; }
+        .control { display: grid; gap: 8px; }
+        label { display: flex; justify-content: space-between; gap: 12px; color: #dbe8e2; font-size: 14px; font-weight: 650; }
+        label span { color: var(--accent); font-variant-numeric: tabular-nums; }
+        input[type="range"] { width: 100%; accent-color: var(--accent); }
+        .button-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        button {
+            border: 1px solid #3f514a;
+            background: var(--panel-2);
+            color: var(--text);
+            border-radius: 8px;
+            min-height: 42px;
+            padding: 0 14px;
+            font-size: 14px;
+            font-weight: 750;
+            cursor: pointer;
+        }
+        button.primary { border-color: #1b8f83; background: #128275; }
+        button:hover { filter: brightness(1.08); }
+        .metrics { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+        .metric { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 14px; min-height: 86px; }
+        .metric .label { color: #9fb0a8; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 10px; }
+        .metric .value { color: var(--text); font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .stage { border: 1px solid var(--line); background: #0c0f0e; border-radius: 8px; overflow: hidden; }
+        .stage-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 1px solid var(--line); background: var(--panel); padding: 12px 14px; }
+        .stage-header strong { font-size: 14px; }
+        .legend { display: flex; gap: 14px; flex-wrap: wrap; color: #aebeb7; font-size: 13px; }
+        .key { display: inline-flex; align-items: center; gap: 6px; }
+        .swatch { width: 18px; height: 3px; border-radius: 999px; background: var(--velocity); }
+        .swatch.normal { background: #a3e635; }
+        .swatch.pressure { background: var(--pressure); }
+        .swatch.normal-pressure { background: #ffd166; }
+        canvas { width: 100%; display: block; }
+        #veinCanvas { aspect-ratio: 1180 / 440; background: #0c0f0e; }
+        #graphCanvas { aspect-ratio: 1180 / 290; background: #111714; }
+        .note { border-left: 4px solid var(--accent); background: #15211d; border-radius: 6px; padding: 12px 14px; color: #c9d8d2; font-size: 14px; line-height: 1.5; }
+        .training-spec {
+            border: 1px solid var(--line);
+            background: #131915;
+            border-radius: 8px;
+            padding: 14px;
+            display: grid;
+            gap: 10px;
+        }
+        .spec-title {
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #9fb0a8;
+        }
+        .spec-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+        .spec-grid.io {
+            grid-template-columns: 1fr;
+        }
+        .io-row {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 8px;
+        }
+        .io-row.output {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .spec-item {
+            border: 1px solid #2b3934;
+            background: #0f1412;
+            border-radius: 6px;
+            padding: 10px 12px;
+            min-height: 62px;
+        }
+        .spec-item .k {
+            display: block;
+            color: #8da198;
+            font-size: 12px;
+            margin-bottom: 6px;
+        }
+        .spec-item .v {
+            display: block;
+            color: var(--text);
+            font-size: 15px;
+            font-weight: 750;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.2;
+        }
+        @media (max-width: 860px) {
+            body { grid-template-columns: 1fr; }
+            aside { position: static; min-height: 0; border-right: 0; border-bottom: 1px solid var(--line); }
+            main { padding: 18px; }
+            .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+    </style>
+</head>
+<body>
+    <aside>
+        <section>
+            <h2>Neural Navier-Stokes Model</h2>
+            <p>A compact neural network learns the stenosed velocity and pressure response, while the graph keeps a normal no-stenosis baseline for comparison.</p>
+        </section>
+        <div class="control">
+            <label for="stenosis">Stenosis severity <span id="stenosisValue">55%</span></label>
+            <input id="stenosis" type="range" min="10" max="80" step="1" value="55">
+        </div>
+        <div class="control">
+            <label for="flow">Inlet velocity <span id="flowValue">0.42 m/s</span></label>
+            <input id="flow" type="range" min="0.18" max="0.75" step="0.01" value="0.42">
+        </div>
+        <div class="control">
+            <label for="viscosity">Blood viscosity <span id="viscosityValue">3.5 cP</span></label>
+            <input id="viscosity" type="range" min="2.6" max="5.2" step="0.1" value="3.5">
+        </div>
+        <div class="control">
+            <label for="iterations">Epochs per update <span id="iterationsValue">500</span></label>
+            <input id="iterations" type="range" min="100" max="1000" step="50" value="500">
+        </div>
+        <div class="button-row">
+            <button id="trainBtn" class="primary">Train</button>
+            <button id="motionBtn">Pause</button>
+        </div>
+        <div class="training-spec">
+            <div class="spec-title">Neural Network</div>
+            <div class="spec-grid">
+                <div class="spec-item"><span class="k">Input layer</span><span class="v" id="inputLayerValue">3 nodes</span></div>
+                <div class="spec-item"><span class="k">Hidden layer</span><span class="v" id="hiddenLayerValue">8 nodes</span></div>
+                <div class="spec-item"><span class="k">Output layer</span><span class="v" id="outputLayerValue">2 nodes</span></div>
+                <div class="spec-item"><span class="k">Activation</span><span class="v" id="activationValue">tanh</span></div>
+                <div class="spec-item"><span class="k">Learning rate</span><span class="v" id="learningRateValue">0.055</span></div>
+                <div class="spec-item"><span class="k">Parameters</span><span class="v" id="parameterCountValue">50</span></div>
+                <div class="spec-item"><span class="k">Loss</span><span class="v" id="lossTypeValue">MSE</span></div>
+                <div class="spec-item"><span class="k">Optimizer</span><span class="v" id="optimizerValue">SGD</span></div>
+            </div>
+        </div>
+        <div class="training-spec">
+            <div class="spec-title">Live I/O</div>
+            <div class="spec-grid io">
+                <div class="spec-item">
+                    <span class="k">Input values</span>
+                    <div class="io-row">
+                        <span class="v" id="inputXValue">Position 0.52</span>
+                        <span class="v" id="inputStenosisValue">Stenosis 0.55</span>
+                        <span class="v" id="inputFlowValue">Inlet velocity 0.42</span>
+                    </div>
+                </div>
+                <div class="spec-item">
+                    <span class="k">Output values</span>
+                    <div class="io-row output">
+                        <span class="v" id="outputVelocityValue">Predicted velocity 0.00</span>
+                        <span class="v" id="outputPressureValue">Predicted pressure 0.00</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="note">The neural network is a browser-side surrogate for the 1D centerline solution. It uses Navier-Stokes mass conservation and viscous pressure loss to generate training targets for the stenosed vessel.</div>
+    </aside>
+
+    <main>
+        <header>
+            <h1>Stenosed Vein Velocity and Pressure Response</h1>
+            <p>One vessel is shown. The narrowed region accelerates flow and creates a pressure drop downstream of the stenosis.</p>
+        </header>
+        <section class="metrics">
+            <div class="metric"><div class="label">Training loss</div><div id="lossMetric" class="value">0.000</div></div>
+            <div class="metric"><div class="label">Training steps</div><div id="stepsMetric" class="value">0</div></div>
+            <div class="metric"><div class="label">Validation</div><div id="validationMetric" class="value">Pending</div></div>
+            <div class="metric"><div class="label">Normal peak</div><div id="normalVelocityMetric" class="value">0.00</div></div>
+            <div class="metric"><div class="label">Stenosed peak</div><div id="peakVelocityMetric" class="value">0.00</div></div>
+            <div class="metric"><div class="label">Pressure drop</div><div id="pressureDropMetric" class="value">0.0</div></div>
+        </section>
+        <section class="stage">
+            <div class="stage-header">
+                <strong>Single Stenosed Vein Animation</strong>
+                <div class="legend"><span class="key"><span class="swatch"></span>Velocity</span><span class="key"><span class="swatch pressure"></span>Pressure</span></div>
+            </div>
+            <canvas id="veinCanvas" width="1180" height="440"></canvas>
+        </section>
+        <section class="stage">
+            <div class="stage-header">
+                <strong>Normal vs Stenosed Centerline Graph</strong>
+                <div class="legend">
+                    <span class="key"><span class="swatch normal"></span>Normal velocity</span>
+                    <span class="key"><span class="swatch"></span>Stenosed velocity</span>
+                    <span class="key"><span class="swatch normal-pressure"></span>Normal pressure</span>
+                    <span class="key"><span class="swatch pressure"></span>Stenosed pressure</span>
+                </div>
+            </div>
+            <canvas id="graphCanvas" width="1180" height="290"></canvas>
+        </section>
+    </main>
+
+    <script>
+        const vessel = { length: 1.0, baseRadius: 0.005, density: 1060, samples: 180 };
+        const MODEL = { input: 3, hidden: 8, output: 2, learningRate: 0.055, activation: "tanh", optimizer: "SGD", loss: "MSE" };
+        const controls = {
+            stenosis: document.getElementById("stenosis"),
+            flow: document.getElementById("flow"),
+            viscosity: document.getElementById("viscosity"),
+            iterations: document.getElementById("iterations")
+        };
+        const labels = {
+            stenosis: document.getElementById("stenosisValue"),
+            flow: document.getElementById("flowValue"),
+            viscosity: document.getElementById("viscosityValue"),
+            iterations: document.getElementById("iterationsValue")
+        };
+        const metrics = {
+            loss: document.getElementById("lossMetric"),
+            steps: document.getElementById("stepsMetric"),
+            validation: document.getElementById("validationMetric"),
+            normalVelocity: document.getElementById("normalVelocityMetric"),
+            peakVelocity: document.getElementById("peakVelocityMetric"),
+            pressureDrop: document.getElementById("pressureDropMetric")
+        };
+        const architecture = {
+            input: document.getElementById("inputLayerValue"),
+            hidden: document.getElementById("hiddenLayerValue"),
+            output: document.getElementById("outputLayerValue"),
+            activation: document.getElementById("activationValue"),
+            learningRate: document.getElementById("learningRateValue"),
+            parameters: document.getElementById("parameterCountValue"),
+            loss: document.getElementById("lossTypeValue"),
+            optimizer: document.getElementById("optimizerValue")
+        };
+        const liveIO = {
+            x: document.getElementById("inputXValue"),
+            stenosis: document.getElementById("inputStenosisValue"),
+            flow: document.getElementById("inputFlowValue"),
+            velocity: document.getElementById("outputVelocityValue"),
+            pressure: document.getElementById("outputPressureValue")
+        };
+        const veinCanvas = document.getElementById("veinCanvas");
+        const veinCtx = veinCanvas.getContext("2d");
+        const graphCanvas = document.getElementById("graphCanvas");
+        const graphCtx = graphCanvas.getContext("2d");
+        let animating = true;
+        let animationTime = 0;
+        let normalField = [];
+        let stenosedField = [];
+        let lastLoss = 0;
+        let totalTrainingSteps = 0;
+        let validationError = Infinity;
+        let trainTimer = 0;
+
+        class NeuralSurrogate {
+            constructor() {
+                this.hidden = MODEL.hidden;
+                this.lr = MODEL.learningRate;
+                this.w1 = Array.from({ length: this.hidden }, () => Array.from({ length: 3 }, () => randWeight()));
+                this.b1 = Array.from({ length: this.hidden }, () => randWeight());
+                this.w2 = Array.from({ length: 2 }, () => Array.from({ length: this.hidden }, () => randWeight()));
+                this.b2 = [0, 0];
+            }
+            forward(input) {
+                const z1 = new Array(this.hidden);
+                const a1 = new Array(this.hidden);
+                for (let h = 0; h < this.hidden; h++) {
+                    z1[h] = this.b1[h];
+                    for (let j = 0; j < 3; j++) z1[h] += this.w1[h][j] * input[j];
+                    a1[h] = Math.tanh(z1[h]);
+                }
+                const out = [this.b2[0], this.b2[1]];
+                for (let k = 0; k < 2; k++) for (let h = 0; h < this.hidden; h++) out[k] += this.w2[k][h] * a1[h];
+                return { a1, out };
+            }
+            train(samples, epochs) {
+                let loss = 0;
+                for (let epoch = 0; epoch < epochs; epoch++) {
+                    const s = samples[(epoch * 17 + Math.floor(epoch / 3)) % samples.length];
+                    const pass = this.forward(s.input);
+                    const error = [pass.out[0] - s.target[0], pass.out[1] - s.target[1]];
+                    loss = 0.5 * (error[0] * error[0] + error[1] * error[1]);
+                    const gradHidden = new Array(this.hidden).fill(0);
+                    for (let k = 0; k < 2; k++) {
+                        for (let h = 0; h < this.hidden; h++) {
+                            gradHidden[h] += error[k] * this.w2[k][h];
+                            this.w2[k][h] -= this.lr * error[k] * pass.a1[h];
+                        }
+                        this.b2[k] -= this.lr * error[k];
+                    }
+                    for (let h = 0; h < this.hidden; h++) {
+                        const dz = gradHidden[h] * (1 - pass.a1[h] * pass.a1[h]);
+                        for (let j = 0; j < 3; j++) this.w1[h][j] -= this.lr * dz * s.input[j];
+                        this.b1[h] -= this.lr * dz;
+                    }
+                }
+                return loss;
+            }
+        }
+
+        function randWeight() { return (Math.random() - 0.5) * 0.55; }
+        const model = new NeuralSurrogate();
+        function updateArchitecturePanel() {
+            architecture.input.textContent = `${MODEL.input} nodes`;
+            architecture.hidden.textContent = `${MODEL.hidden} nodes`;
+            architecture.output.textContent = `${MODEL.output} nodes`;
+            architecture.activation.textContent = MODEL.activation;
+            architecture.learningRate.textContent = MODEL.learningRate.toFixed(3);
+            architecture.parameters.textContent = String(MODEL.input * MODEL.hidden + MODEL.hidden + MODEL.hidden * MODEL.output + MODEL.output);
+            architecture.loss.textContent = MODEL.loss;
+            architecture.optimizer.textContent = MODEL.optimizer;
+        }
+        function updateLiveIO(p) {
+            const probeX = 0.52;
+            const input = [probeX * 2 - 1, p.stenosis * 2 - 1, p.inletVelocity * 2 - 1];
+            const exact = physicsSolution(p);
+            const probeIndex = Math.round(probeX * (exact.velocity.length - 1));
+            const prediction = model.forward(input).out;
+            liveIO.x.textContent = `Position ${probeX.toFixed(2)}`;
+            liveIO.stenosis.textContent = `Stenosis ${p.stenosis.toFixed(2)}`;
+            liveIO.flow.textContent = `Inlet velocity ${p.inletVelocity.toFixed(2)}`;
+            liveIO.velocity.textContent = `Predicted velocity ${(prediction[0] * Math.max(...exact.velocity)).toFixed(2)} m/s`;
+            liveIO.pressure.textContent = `Predicted pressure ${(prediction[1] * Math.max(exact.pressureDrop, 1)).toFixed(1)} Pa`;
+        }
+        function params() {
+            return {
+                stenosis: Number(controls.stenosis.value) / 100,
+                inletVelocity: Number(controls.flow.value),
+                viscosity: Number(controls.viscosity.value) / 1000,
+                iterations: Number(controls.iterations.value)
+            };
+        }
+        function radiusAt(x, stenosis) {
+            const profile = Math.exp(-Math.pow((x - 0.52) / 0.17, 2));
+            return vessel.baseRadius * (1 - stenosis * profile);
+        }
+        function physicsSolution(p) {
+            const area0 = Math.PI * vessel.baseRadius * vessel.baseRadius;
+            const flowRate = p.inletVelocity * area0;
+            const dx = vessel.length / (vessel.samples - 1);
+            const pressure = new Array(vessel.samples);
+            const velocity = new Array(vessel.samples);
+            const radius = new Array(vessel.samples);
+            pressure[0] = 0;
+            for (let i = 0; i < vessel.samples; i++) {
+                const x = i / (vessel.samples - 1);
+                radius[i] = radiusAt(x, p.stenosis);
+                velocity[i] = flowRate / (Math.PI * radius[i] * radius[i]);
+                if (i > 0) {
+                    const rMid = 0.5 * (radius[i] + radius[i - 1]);
+                    const dpdx = 8 * p.viscosity * flowRate / (Math.PI * Math.pow(rMid, 4));
+                    pressure[i] = pressure[i - 1] - dpdx * dx;
+                }
+            }
+            return { velocity, pressure, radius, pressureDrop: Math.abs(pressure[pressure.length - 1] - pressure[0]) };
+        }
+        function buildTrainingSamples(p) {
+            const exact = physicsSolution(p);
+            const peakVelocity = Math.max(...exact.velocity);
+            const pressureDrop = Math.max(exact.pressureDrop, 1);
+            return exact.velocity.map((u, i) => {
+                const x = i / (vessel.samples - 1);
+                return {
+                    input: [x * 2 - 1, p.stenosis * 2 - 1, p.inletVelocity * 2 - 1],
+                    target: [u / peakVelocity, Math.abs(exact.pressure[i] - exact.pressure[0]) / pressureDrop]
+                };
+            });
+        }
+        function exactField(p) {
+            const exact = physicsSolution(p);
+            return exact.velocity.map((u, i) => ({
+                x: i / (vessel.samples - 1),
+                radius: exact.radius[i],
+                velocity: u,
+                pressureDrop: Math.abs(exact.pressure[i] - exact.pressure[0])
+            }));
+        }
+        function predictStenosedField(p) {
+            const exact = physicsSolution(p);
+            const peakTarget = Math.max(...exact.velocity);
+            return exact.velocity.map((_, i) => {
+                const x = i / (vessel.samples - 1);
+                const prediction = model.forward([x * 2 - 1, p.stenosis * 2 - 1, p.inletVelocity * 2 - 1]).out;
+                return {
+                    x,
+                    radius: exact.radius[i],
+                    velocity: clamp(prediction[0], 0, 1.25) * peakTarget,
+                    pressureDrop: clamp(prediction[1], 0, 1.25) * exact.pressureDrop
+                };
+            });
+        }
+        function validateModel(samples) {
+            let error = 0;
+            let checked = 0;
+            for (let i = 0; i < samples.length; i += 3) {
+                const s = samples[i];
+                const prediction = model.forward(s.input).out;
+                const dv = prediction[0] - s.target[0];
+                const dp = prediction[1] - s.target[1];
+                error += 0.5 * (dv * dv + dp * dp);
+                checked++;
+            }
+            return error / checked;
+        }
+        function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
+        function trainAndUpdate() {
+            clearTimeout(trainTimer);
+            syncLabels();
+            const p = params();
+            const trainingSamples = buildTrainingSamples(p);
+            lastLoss = model.train(trainingSamples, p.iterations);
+            totalTrainingSteps += p.iterations;
+            validationError = validateModel(trainingSamples);
+            normalField = exactField({ ...p, stenosis: 0 });
+            stenosedField = predictStenosedField(p);
+            updateLiveIO(p);
+            updateMetrics();
+            drawGraph();
+        }
+        function syncLabels() {
+            labels.stenosis.textContent = `${controls.stenosis.value}%`;
+            labels.flow.textContent = `${Number(controls.flow.value).toFixed(2)} m/s`;
+            labels.viscosity.textContent = `${Number(controls.viscosity.value).toFixed(1)} cP`;
+            labels.iterations.textContent = controls.iterations.value;
+        }
+        function updateMetrics() {
+            const normalPeakVelocity = Math.max(...normalField.map(v => v.velocity));
+            const stenosedPeakVelocity = Math.max(...stenosedField.map(v => v.velocity));
+            const pressureDrop = Math.max(...stenosedField.map(v => v.pressureDrop));
+            metrics.loss.textContent = lastLoss.toFixed(4);
+            metrics.steps.textContent = totalTrainingSteps.toLocaleString();
+            metrics.validation.textContent = validationError < 0.025 ? "Validated" : "Needs train";
+            metrics.validation.style.color = validationError < 0.025 ? "#a3e635" : "#ffb703";
+            metrics.normalVelocity.textContent = `${normalPeakVelocity.toFixed(2)} m/s`;
+            metrics.peakVelocity.textContent = `${stenosedPeakVelocity.toFixed(2)} m/s`;
+            metrics.pressureDrop.textContent = `${pressureDrop.toFixed(1)} Pa`;
+        }
+        function fieldAt(x) {
+            const pos = clamp(x, 0, 0.9999) * (stenosedField.length - 1);
+            const i = Math.floor(pos);
+            const t = pos - i;
+            const a = stenosedField[i];
+            const b = stenosedField[Math.min(i + 1, stenosedField.length - 1)];
+            return {
+                radius: a.radius + (b.radius - a.radius) * t,
+                velocity: a.velocity + (b.velocity - a.velocity) * t,
+                pressureDrop: a.pressureDrop + (b.pressureDrop - a.pressureDrop) * t
+            };
+        }
+        function drawVein() {
+            const ctx = veinCtx;
+            const W = veinCanvas.width;
+            const H = veinCanvas.height;
+            const marginX = 70;
+            const centerY = H * 0.5;
+            const scaleR = 21000;
+            const peakVelocity = Math.max(...stenosedField.map(v => v.velocity));
+            ctx.clearRect(0, 0, W, H);
+            ctx.fillStyle = "#0c0f0e";
+            ctx.fillRect(0, 0, W, H);
+            const top = [];
+            const bottom = [];
+            for (let i = 0; i < stenosedField.length; i++) {
+                const px = marginX + stenosedField[i].x * (W - marginX * 2);
+                const r = stenosedField[i].radius * scaleR;
+                top.push([px, centerY - r]);
+                bottom.push([px, centerY + r]);
+            }
+            const vesselPath = new Path2D();
+            vesselPath.moveTo(top[0][0], top[0][1]);
+            for (let i = 1; i < top.length; i++) vesselPath.lineTo(top[i][0], top[i][1]);
+            for (let i = bottom.length - 1; i >= 0; i--) vesselPath.lineTo(bottom[i][0], bottom[i][1]);
+            vesselPath.closePath();
+            const gradient = ctx.createLinearGradient(marginX, 0, W - marginX, 0);
+            gradient.addColorStop(0, "#123f46");
+            gradient.addColorStop(0.5, "#7f1d1d");
+            gradient.addColorStop(1, "#164e63");
+            ctx.fillStyle = gradient;
+            ctx.fill(vesselPath);
+            ctx.save();
+            ctx.clip(vesselPath);
+            for (let i = 0; i < stenosedField.length; i += 2) {
+                const px = marginX + stenosedField[i].x * (W - marginX * 2);
+                const r = stenosedField[i].radius * scaleR;
+                const intensity = clamp(stenosedField[i].velocity / peakVelocity, 0, 1);
+                ctx.fillStyle = `rgba(${Math.round(20 + 235 * intensity)}, ${Math.round(135 - 70 * intensity)}, ${Math.round(255 - 145 * intensity)}, 0.42)`;
+                ctx.fillRect(px, centerY - r, (W - marginX * 2) / stenosedField.length * 2.4, r * 2);
+            }
+            for (let lane = -3; lane <= 3; lane++) {
+                const laneOffset = lane * 18;
+                for (let n = 0; n < 24; n++) {
+                    const base = (n / 24 + animationTime * (0.045 + lane * 0.002)) % 1;
+                    const local = fieldAt(base);
+                    const x = marginX + base * (W - marginX * 2);
+                    const r = local.radius * scaleR;
+                    const yLimit = Math.max(8, r - 16);
+                    const y = centerY + clamp(laneOffset, -yLimit, yLimit);
+                    const speed = clamp(local.velocity / peakVelocity, 0.15, 1);
+                    ctx.beginPath();
+                    ctx.fillStyle = `rgba(238, 246, 242, ${0.32 + 0.5 * speed})`;
+                    ctx.arc(x, y, 3 + speed * 3, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+            ctx.restore();
+            ctx.strokeStyle = "#d7efe8";
+            ctx.lineWidth = 4;
+            ctx.stroke(vesselPath);
+            ctx.fillStyle = "rgba(244,63,94,0.14)";
+            ctx.fillRect(marginX + 0.35 * (W - marginX * 2), 0, 0.34 * (W - marginX * 2), H);
+            ctx.fillStyle = "#ffb4c0";
+            ctx.font = "700 15px Inter, sans-serif";
+            ctx.fillText("stenosed region", marginX + 0.44 * (W - marginX * 2), 38);
+            ctx.fillStyle = "#b8c9c2";
+            ctx.font = "13px Inter, sans-serif";
+            ctx.fillText("inlet", 24, centerY + 4);
+            ctx.fillText("outlet", W - 58, centerY + 4);
+        }
+        function drawGraph() {
+            const ctx = graphCtx;
+            const W = graphCanvas.width;
+            const H = graphCanvas.height;
+            const padL = 62, padR = 34, padT = 26, padB = 42;
+            const plotW = W - padL - padR;
+            const plotH = H - padT - padB;
+            const peakVelocity = Math.max(
+                ...normalField.map(v => v.velocity),
+                ...stenosedField.map(v => v.velocity)
+            );
+            const peakPressure = Math.max(
+                ...normalField.map(v => v.pressureDrop),
+                ...stenosedField.map(v => v.pressureDrop),
+                1
+            );
+            ctx.clearRect(0, 0, W, H);
+            ctx.fillStyle = "#111714";
+            ctx.fillRect(0, 0, W, H);
+            ctx.strokeStyle = "rgba(238,246,242,0.1)";
+            ctx.lineWidth = 1;
+            for (let i = 0; i <= 5; i++) {
+                const y = padT + i * plotH / 5;
+                ctx.beginPath();
+                ctx.moveTo(padL, y);
+                ctx.lineTo(W - padR, y);
+                ctx.stroke();
+            }
+            ctx.strokeStyle = "#53635d";
+            ctx.strokeRect(padL, padT, plotW, plotH);
+            ctx.fillStyle = "rgba(244,63,94,0.08)";
+            ctx.fillRect(padL + plotW * 0.35, padT, plotW * 0.34, plotH);
+            ctx.fillStyle = "#ffb4c0";
+            ctx.font = "12px Inter, sans-serif";
+            ctx.fillText("stenosis", padL + plotW * 0.47, padT + plotH - 10);
+            drawLine(ctx, normalField, p => p.velocity / peakVelocity, "#a3e635", padL, padT, plotW, plotH, []);
+            drawLine(ctx, stenosedField, p => p.velocity / peakVelocity, "#00d5ff", padL, padT, plotW, plotH, []);
+            drawLine(ctx, normalField, p => p.pressureDrop / peakPressure, "#ffd166", padL, padT, plotW, plotH, [8, 7]);
+            drawLine(ctx, stenosedField, p => p.pressureDrop / peakPressure, "#ff4d6d", padL, padT, plotW, plotH, [8, 7]);
+            ctx.fillStyle = "#c7d8d2";
+            ctx.font = "13px Inter, sans-serif";
+            ctx.fillText("0", padL - 18, H - padB + 4);
+            ctx.fillText("1.0 m", W - padR - 34, H - 13);
+            ctx.fillText("shared scale", 14, 18);
+            ctx.fillStyle = "#a3e635";
+            ctx.fillText(`normal velocity ${Math.max(...normalField.map(v => v.velocity)).toFixed(2)} m/s`, padL + 14, padT + 22);
+            ctx.fillStyle = "#00d5ff";
+            ctx.fillText(`stenosed velocity ${Math.max(...stenosedField.map(v => v.velocity)).toFixed(2)} m/s`, padL + 14, padT + 42);
+            ctx.fillStyle = "#ffd166";
+            ctx.fillText("normal pressure", padL + 250, padT + 22);
+            ctx.fillStyle = "#ff4d6d";
+            ctx.fillText(`stenosed pressure drop ${peakPressure.toFixed(1)} Pa`, padL + 250, padT + 42);
+        }
+        function drawLine(ctx, points, valueFn, color, padL, padT, plotW, plotH, dash) {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 3;
+            ctx.setLineDash(dash);
+            ctx.beginPath();
+            points.forEach((point, i) => {
+                const x = padL + point.x * plotW;
+                const y = padT + (1 - clamp(valueFn(point), 0, 1)) * plotH;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+        function initializeView() {
+            syncLabels();
+            const p = params();
+            normalField = exactField({ ...p, stenosis: 0 });
+            stenosedField = exactField(p);
+            metrics.loss.textContent = "0.0000";
+            metrics.steps.textContent = "0";
+            metrics.validation.textContent = "Pending";
+            metrics.validation.style.color = "#ffb703";
+            metrics.normalVelocity.textContent = `${Math.max(...normalField.map(v => v.velocity)).toFixed(2)} m/s`;
+            metrics.peakVelocity.textContent = `${Math.max(...stenosedField.map(v => v.velocity)).toFixed(2)} m/s`;
+            metrics.pressureDrop.textContent = `${Math.max(...stenosedField.map(v => v.pressureDrop)).toFixed(1)} Pa`;
+            liveIO.x.textContent = "Position pending";
+            liveIO.stenosis.textContent = "Stenosis pending";
+            liveIO.flow.textContent = "Inlet velocity pending";
+            liveIO.velocity.textContent = "Predicted velocity pending";
+            liveIO.pressure.textContent = "Predicted pressure pending";
+            drawGraph();
+        }
+        function tick() {
+            if (animating) animationTime += 1 / 60;
+            drawVein();
+            requestAnimationFrame(tick);
+        }
+        Object.values(controls).forEach(control => control.addEventListener("input", syncLabels));
+        document.getElementById("trainBtn").addEventListener("click", trainAndUpdate);
+        document.getElementById("motionBtn").addEventListener("click", event => {
+            animating = !animating;
+            event.currentTarget.textContent = animating ? "Pause" : "Resume";
+        });
+        updateArchitecturePanel();
+        initializeView();
+        tick();
+    </script>
+</body>
+</html>
